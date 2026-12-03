@@ -25,12 +25,11 @@ local CONFIG = {
 	PIP_GAP = 8,             -- space between pips
 	PIP_BORDER = 4,          -- thickness of the dark border
 	MAX_TOTAL_W = 520,       -- with many pips they get narrower so the row never gets wider than this
-	LEVEL_Y = 70,            -- height of the text ("LV 2", "RELOAD") above the pips
-	LEVEL_FONT_SIZE = 84,
-	FLASH_Y = 150,           -- height of the second text line ("PERFECT!" on a guard)
-	FLASH_FONT_SIZE = 72,
-	TIMER_Y = -34,           -- height of the countdown bar / timing bar (below the pips)
-	TIMER_H = 14,
+	STACK_GAP = 6,           -- space between the rows; everything is stacked around the pips automatically
+	STACK_ROOM = 45,         -- room below the pips before the whole display moves up, away from your character
+	LEVEL_FONT_SIZE = 84,    -- text above the pips ("LV 2", "RELOAD")
+	FLASH_FONT_SIZE = 72,    -- second text line ("PERFECT!" on a guard)
+	TIMER_H = 14,            -- height of the countdown bar
 	TIMING_H = 22,           -- height of the timing bar
 	TIMING_MIN_W = 320,      -- minimum width of the timing bar
 	RESULT_TIME = 0.7,       -- how long PERFECT! / FOCUS! / TOO EARLY / TOO LATE stays on screen
@@ -47,16 +46,15 @@ local CONFIG = {
 	SHOW_COMBO_LIST = true,
 	COMBO_WIDTH = 1100,      -- text width
 	COMBO_FONT_SIZE = 40,
-	COMBO_SCALE = 1,         -- scale the whole panel up/down
-	COMBO_X = 60,            -- distance from the left edge
-	COMBO_Y = 80,            -- up (+) or down (-) from the center
+	COMBO_SCALE = 1,         -- scale the whole panel up/down (it shrinks by itself when it does not fit)
+	COMBO_X = 0,             -- shift right (+) from the left edge of the Close button
+	COMBO_Y = 30,            -- space between the panel and the buttons below it
 	COMBO_BG_ALPHA = 0.8,    -- darkness of the background
 
 	-- All weapons (your own character only)
 	SHOW_DODGE = true,       -- small bar for your invincible frames during a dodge + text on a perfect dodge
 	DODGE_BAR_W = 160,
 	DODGE_BAR_H = 8,
-	DODGE_BAR_Y = 30,        -- just above the pips
 	DODGE_TEXT = "DODGED!",
 	SHOW_LOW_HEALTH = true,  -- red blinking glow behind the pips at low health
 
@@ -67,7 +65,6 @@ local CONFIG = {
 	SHOW_SKILL_CHARGE = true, -- charge bar while you hold a charge skill (full = maximum; green = Focus/strongest version)
 	SHOW_GREATSWORD_VARIANTS = true, -- Berserk (purple: damage until Berserk, green: remaining time), Sword Plant traps, extra Meter from guards
 	GUARD_METER_TEXT = "HEAVY +%d",
-	SKILL_Y = -100,           -- height of the skill row (below the attack name)
 	SKILL_PIP_W = 26,
 	SKILL_PIP_H = 12,
 	SKILL_PIP_GAP = 6,
@@ -82,7 +79,6 @@ local CONFIG = {
 	SHOW_GUARD_FEEDBACK = true,
 	FULL_METER_FLASH = true, -- flash when the meter fills up
 	SHOW_MOVE_NAMES = true,  -- show the attack name below the pips when you perform it (applies to all weapons)
-	MOVE_Y = -46,            -- height of that name (below the pips)
 	MOVE_FONT_SIZE = 52,
 	MOVE_TIME = 0.9,         -- how long the name stays on screen
 	ONLY_LOCAL_PLAYERS = false, -- true = greatsword pips only on your own character
@@ -230,7 +226,6 @@ local ok, err = xpcall(function()
 
 		-- Small bar for the invincible frames of your dodge
 		self.dodge_root = self.container:AddChild(Widget())
-		self.dodge_root:SetPosition(0, CONFIG.DODGE_BAR_Y)
 		self.dodge_bg = NewSquare(self.dodge_root, COLOR_BORDER)
 		self.dodge_bg:SetSize(CONFIG.DODGE_BAR_W + 6, CONFIG.DODGE_BAR_H + 6)
 		self.dodge_fill = NewSquare(self.dodge_root, COLOR_WHITE)
@@ -248,32 +243,27 @@ local ok, err = xpcall(function()
 
 		-- Text above the pips: "LV n" (greatsword) or status / result (other weapons)
 		self.level_root = self.container:AddChild(Widget())
-		self.level_root:SetPosition(0, CONFIG.LEVEL_Y)
 		self.level_text = NewText(self.level_root, CONFIG.LEVEL_FONT_SIZE)
 		self.level_root:Hide()
 
 		-- Second text line: "PERFECT!" on a guard
 		self.flash_root = self.container:AddChild(Widget())
-		self.flash_root:SetPosition(0, CONFIG.FLASH_Y)
 		self.flash_text = NewText(self.flash_root, CONFIG.FLASH_FONT_SIZE)
 		self.flash_root:Hide()
 
 		-- Name of the attack you are performing (below the pips)
 		self.move_root = self.container:AddChild(Widget())
-		self.move_root:SetPosition(0, CONFIG.MOVE_Y)
 		self.move_text = NewText(self.move_root, CONFIG.MOVE_FONT_SIZE)
 		self.move_root:Hide()
 
 		-- Countdown bar below the pips (cannon overheated)
 		self.timer_root = self.container:AddChild(Widget())
-		self.timer_root:SetPosition(0, CONFIG.TIMER_Y)
 		self.timer_bg = NewSquare(self.timer_root, COLOR_BORDER)
 		self.timer_fill = NewSquare(self.timer_root, COLOR_WARN)
 		self.timer_root:Hide()
 
 		-- Timing bar: grey track, at most two colored zones, white marker
 		self.timing_root = self.container:AddChild(Widget())
-		self.timing_root:SetPosition(0, CONFIG.TIMER_Y)
 		self.timing_bg = NewSquare(self.timing_root, COLOR_BORDER)
 		self.timing_track = NewSquare(self.timing_root, COLOR_TRACK)
 		self.timing_zones = {
@@ -286,7 +276,7 @@ local ok, err = xpcall(function()
 		-- Skill row at the very bottom: stocks (small pips), active/cooldown
 		-- (bar) and "primed" (text). Works for every weapon.
 		self.skill_root = self.container:AddChild(Widget())
-		self.skill_root:SetPosition(0, CONFIG.SKILL_Y)
+		-- Stays at 0: Layout() positions its three parts one by one.
 		self.skill_pips_root = self.skill_root:AddChild(Widget())
 		self.skill_pips = {}
 		self.skill_bar_root = self.skill_root:AddChild(Widget())
@@ -485,7 +475,7 @@ local ok, err = xpcall(function()
 	end
 
 	-- Simple progress bar (0..1) that is filled from the left.
-	function WeaponOverhead:DrawTimerBar(frac, color, y)
+	function WeaponOverhead:DrawTimerBar(frac, color)
 		frac = math.max(0, math.min(1, frac or 0))
 		local total = self.pip_total_w > 0 and self.pip_total_w or CONFIG.TIMING_MIN_W
 		local w = math.max(1, total * frac)
@@ -493,8 +483,6 @@ local ok, err = xpcall(function()
 		self.timer_fill:SetMultColor(color)
 		self.timer_fill:SetSize(w, CONFIG.TIMER_H)
 		self.timer_fill:SetPosition(-total / 2 + w / 2, 0)
-		self.timer_y = y or CONFIG.TIMER_Y
-		self.timer_root:SetPosition(0, self.timer_y)
 		self.timer_root:Show()
 		self:Poke()
 	end
@@ -800,7 +788,7 @@ local ok, err = xpcall(function()
 		-- Countdown bar when overheated.
 		if overheated then
 			self.cd_max = math.max(self.cd_max or 0, cd)
-			self:DrawTimerBar(cd / self.cd_max, COLOR_WARN, CONFIG.TIMER_Y)
+			self:DrawTimerBar(cd / self.cd_max, COLOR_WARN)
 		else
 			self.cd_max = nil
 			self.timer_root:Hide()
@@ -897,9 +885,8 @@ local ok, err = xpcall(function()
 		-- a red bar fills until the skill is ready again.
 		local hyper_shown = false
 		if CONFIG.SHOW_HYPERSHOT then
-			local bar_y = CONFIG.TIMER_Y - CONFIG.TIMING_H - 18
 			if sg.mem.hypershot_active then
-				self:DrawTimerBar(sg.mem.hypershot_percentremaining or 0, COLOR_GOOD, bar_y)
+				self:DrawTimerBar(sg.mem.hypershot_percentremaining or 0, COLOR_GOOD)
 				hyper_shown = true
 			else
 				local timer = owner.components and owner.components.timer
@@ -911,7 +898,7 @@ local ok, err = xpcall(function()
 					if okv and type(v) == "number" and v > 0 then
 						cd_total = v
 					end
-					self:DrawTimerBar(1 - cd / cd_total, COLOR_WARN, bar_y)
+					self:DrawTimerBar(1 - cd / cd_total, COLOR_WARN)
 					hyper_shown = true
 				end
 			end
@@ -1468,16 +1455,7 @@ local ok, err = xpcall(function()
 				self.skill_text_root:ScaleTo(1.4, 1, 0.15, easing.outQuad)
 				self:Poke()
 			end
-			-- The text goes above the meter (the row below it sits on your character's
-			-- head): on the first text line that is free.
-			local text_y = CONFIG.LEVEL_Y
-			if self.level_root:IsShown() then
-				text_y = CONFIG.FLASH_Y
-				if self.flash_root:IsShown() then
-					text_y = CONFIG.FLASH_Y + (CONFIG.FLASH_FONT_SIZE + CONFIG.SKILL_FONT_SIZE) / 2
-				end
-			end
-			self.skill_text_root:SetPosition(0, text_y + (self.top_shift or 0) - (self.skill_y or CONFIG.SKILL_Y))
+			-- Layout() places it, above the meter.
 			self.skill_text_root:Show()
 		else
 			self.skill_text_root:Hide()
@@ -1610,38 +1588,102 @@ local ok, err = xpcall(function()
 		return nil
 	end
 
+	---------------------------------------------------------------------------
+	-- Layout
+	--
+	-- One rule places everything, for every weapon: whatever is on screen is
+	-- stacked around the meter row with a fixed gap, so two elements can never
+	-- overlap. The meter row (y = 0) holds the pips; without pips the first bar
+	-- takes that spot. Below it, in order: timing bar, countdown bar, attack
+	-- name, skill pips, skill bar. Above it: dodge bar, status text, skill text,
+	-- flash text. When the part below the meter gets taller than the room above
+	-- your character's head, the whole display moves up by the difference.
+	function WeaponOverhead:Layout(dt)
+		local gap = CONFIG.STACK_GAP
+		local border = CONFIG.PIP_BORDER * 2
+		local timing = self.timing_root:IsShown()
+		local timer = self.timer_root:IsShown()
+		local timing_h = CONFIG.TIMING_H + 18 -- the marker sticks out
+		local timer_h = CONFIG.TIMER_H + border
+
+		local meter_h = 0
+		local timing_in_row, timer_in_row = false, false
+		if self.pip_total_w > 0 then
+			meter_h = CONFIG.PIP_H + border
+		elseif timing then
+			meter_h, timing_in_row = timing_h, true
+		elseif timer then
+			meter_h, timer_in_row = timer_h, true
+		end
+
+		local below, above = -meter_h / 2, meter_h / 2
+		local function Down(root, h)
+			local y = below - gap - h / 2
+			root:SetPosition(0, y)
+			below = y - h / 2
+		end
+		local function Up(root, h)
+			local y = above + gap + h / 2
+			root:SetPosition(0, y)
+			above = y + h / 2
+		end
+
+		if timing then
+			if timing_in_row then
+				self.timing_root:SetPosition(0, 0)
+			else
+				Down(self.timing_root, timing_h)
+			end
+		end
+		if timer then
+			if timer_in_row then
+				self.timer_root:SetPosition(0, 0)
+			else
+				Down(self.timer_root, timer_h)
+			end
+		end
+		if self.move_root:IsShown() then
+			Down(self.move_root, CONFIG.MOVE_FONT_SIZE * 0.8)
+		end
+		local skills = self.skill_root:IsShown()
+		if skills and self.skill_pips_root:IsShown() then
+			Down(self.skill_pips_root, CONFIG.SKILL_PIP_H + 6)
+		end
+		if skills and self.skill_bar_root:IsShown() then
+			Down(self.skill_bar_root, CONFIG.SKILL_BAR_H + 6)
+		end
+
+		if self.dodge_root:IsShown() then
+			Up(self.dodge_root, CONFIG.DODGE_BAR_H + 6)
+		end
+		if self.level_root:IsShown() then
+			Up(self.level_root, CONFIG.LEVEL_FONT_SIZE * 0.8)
+		end
+		if skills and self.skill_text_root:IsShown() then
+			Up(self.skill_text_root, CONFIG.SKILL_FONT_SIZE * 0.8)
+		end
+		if self.flash_root:IsShown() then
+			Up(self.flash_root, CONFIG.FLASH_FONT_SIZE * 0.8)
+		end
+
+		-- Move up when the stack below the meter would reach your character. Up is
+		-- quick; back down waits a moment, so it does not bob on every attack.
+		local target = math.max(0, -below - CONFIG.STACK_ROOM)
+		local lift = self.lift or 0
+		if target >= lift then
+			lift = math.min(target, lift + (dt or 0) * 600)
+			self.lift_hold = 0.8
+		else
+			self.lift_hold = (self.lift_hold or 0) - (dt or 0)
+			if self.lift_hold <= 0 then
+				lift = math.max(target, lift - (dt or 0) * 200)
+			end
+		end
+		self.lift = lift
+	end
+
 	function WeaponOverhead:UpdateExtras(dt)
 		local owner = self.owner
-
-		-- Without pips (bow, most of the time) the bar below them is the top row.
-		-- The whole display then moves up by one row (UpdatePosition) and what sits
-		-- above the pips comes down by the same amount, so the bar takes the pips'
-		-- spot and does not hang on your character's head.
-		local shift = self.pip_total_w > 0 and 0 or CONFIG.TIMER_Y
-		if shift ~= self.top_shift then
-			self.top_shift = shift
-			self.level_root:SetPosition(0, CONFIG.LEVEL_Y + shift)
-			self.flash_root:SetPosition(0, CONFIG.FLASH_Y + shift)
-			self.dodge_root:SetPosition(0, CONFIG.DODGE_BAR_Y + shift)
-		end
-
-		-- The attack name and the skill row go below whichever bar is on screen,
-		-- so a timing bar never runs through the text.
-		local below = 0
-		if self.timing_root:IsShown() then
-			below = math.min(below, CONFIG.TIMER_Y - CONFIG.TIMING_H / 2 - 9)
-		end
-		if self.timer_root:IsShown() then
-			below = math.min(below, (self.timer_y or CONFIG.TIMER_Y) - CONFIG.TIMER_H / 2 - CONFIG.PIP_BORDER)
-		end
-		local move_y = math.min(CONFIG.MOVE_Y, below - CONFIG.MOVE_FONT_SIZE / 2)
-		if move_y ~= self.move_y then
-			self.move_y = move_y
-			self.skill_y = move_y + CONFIG.SKILL_Y - CONFIG.MOVE_Y
-			self.move_root:SetPosition(0, move_y)
-			self.skill_root:SetPosition(0, self.skill_y)
-		end
-
 		if not owner:IsLocal() then
 			self.dodge_root:Hide()
 			self.low_glow:Hide()
@@ -1794,8 +1836,7 @@ local ok, err = xpcall(function()
 			return -- not attached to the HUD yet (during the constructor)
 		end
 		local x, y = self:CalcLocalPositionFromEntity(self.owner)
-		-- Without pips the bars move up into the pips' spot (see UpdateExtras).
-		self:SetPosition(x, y + CONFIG.Y_OFFSET - (self.top_shift or 0))
+		self:SetPosition(x, y + CONFIG.Y_OFFSET + (self.lift or 0))
 	end
 
 	-- Fade when nothing happens for a while.
@@ -1841,6 +1882,7 @@ local ok, err = xpcall(function()
 		self:SafeCall("UpdateExtras", dt)
 		self:SafeCall("UpdateSkill", dt)
 		self:SafeCall("UpdateIdleFade", dt)
+		self:SafeCall("Layout", dt)
 		self:UpdatePosition()
 	end
 
@@ -1889,7 +1931,7 @@ local ok, err = xpcall(function()
 			HideHitCounterLevel(self)
 			if overhead:IsShown() and overhead.mode ~= MODE_GENERIC then
 				local x, y = self:GetPosition()
-				self:SetPosition(x, y + CONFIG.HITCOUNTER_PUSH_UP)
+				self:SetPosition(x, y + CONFIG.HITCOUNTER_PUSH_UP + (overhead.lift or 0))
 			end
 		end
 	end
@@ -2216,10 +2258,36 @@ local ok, err = xpcall(function()
 		bg:SetSize(w + pad * 2, h + pad * 2)
 		bg:LayoutBounds("center", "center", content)
 
-		root:SetScale(CONFIG.COMBO_SCALE)
-		if screen.bg then
-			root:LayoutBounds("left", "center", screen.bg)
+		-- The panel sits just above the buttons at the bottom left and grows upward.
+		-- If it would reach the share code / Discord boxes at the top (or the edge of
+		-- the screen), it is scaled down until it fits.
+		local scale = CONFIG.COMBO_SCALE
+		local anchor = screen.closeButton
+		if anchor then
+			local screen_h = rawget(_G, "RES_Y") or (screen.bg and select(2, screen.bg:GetSize())) or 2160
+			local _, btn_h = anchor:GetSize()
+			local top_h = 0
+			local joincode, discord = screen.online_joincode_button, screen.discord_sharing_setting
+			if joincode then
+				top_h = math.max(top_h, (select(2, joincode:GetSize())) or 0)
+			end
+			if discord then
+				top_h = math.max(top_h, (select(2, discord:GetSize())) or 0)
+			end
+			local reserved_top = top_h > 0 and (top_h + 80) or 40
+			local reserved_bottom = (btn_h or 120) + 110 + CONFIG.COMBO_Y
+			local room = screen_h - reserved_top - reserved_bottom
+			local panel_h = h + pad * 2
+			if room > 200 and panel_h * scale > room then
+				scale = room / panel_h
+			end
+			root:SetScale(scale)
+			root:LayoutBounds("left", "above", anchor)
 			root:Offset(CONFIG.COMBO_X, CONFIG.COMBO_Y)
+		elseif screen.bg then
+			root:SetScale(scale)
+			root:LayoutBounds("left", "center", screen.bg)
+			root:Offset(60, 80)
 		end
 		screen.weapon_overhead_combos = root
 	end
@@ -2427,11 +2495,22 @@ local ok, err = xpcall(function()
 	end
 
 	-- Players already attached to the HUD (if this script is loaded later).
-	local players = rawget(_G, "AllPlayers")
-	if players then
-		for _, player in ipairs(players) do
-			Attach(player)
+	local function AttachAll()
+		local players = rawget(_G, "AllPlayers")
+		if players then
+			for _, player in ipairs(players) do
+				Attach(player)
+			end
 		end
+	end
+	AttachAll()
+
+	-- In a hosted game your player can already be on the HUD but not yet in the
+	-- player list when this script loads, so the pass above misses it. Keep
+	-- checking; Attach does nothing for a player that already has the display.
+	local ticker = rawget(_G, "TheDungeon") or rawget(_G, "TheWorld")
+	if ticker and ticker.DoPeriodicTask then
+		ticker:DoPeriodicTask(1, AttachAll)
 	end
 
 	Log("loaded")
