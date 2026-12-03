@@ -63,7 +63,7 @@ local CONFIG = {
 	-- Skills (all weapons, your own character only): a row at the very bottom
 	SHOW_SKILL_STOCKS = true, -- orange pips for skills with Stocks (Fan of Gnarlics, Gourdo, Crystroll, Grimhollow)
 	SHOW_SKILL_TIMERS = true, -- bar: green drains while a skill/power is active, red fills during cooldown
-	SHOW_SKILL_READY = true,  -- text when your skill has primed your next attack
+	SHOW_SKILL_READY = true,  -- text above the meter when your skill has primed your next attack
 	SHOW_SKILL_CHARGE = true, -- charge bar while you hold a charge skill (full = maximum; green = Focus/strongest version)
 	SHOW_GREATSWORD_VARIANTS = true, -- Berserk (purple: damage until Berserk, green: remaining time), Sword Plant traps, extra Meter from guards
 	GUARD_METER_TEXT = "HEAVY +%d",
@@ -477,7 +477,8 @@ local ok, err = xpcall(function()
 			end
 		end
 		self.timing_marker:SetSize(8, h + 18)
-		self.timing_marker:SetPosition(-w / 2 + frame / total * w, 0)
+		-- Keep the marker inside the bar, so the bar's edges line up with the bar below it.
+		self.timing_marker:SetPosition(math.max(-w / 2 + 4, math.min(w / 2 - 4, -w / 2 + frame / total * w)), 0)
 		self.timing_root:Show()
 		self:Poke()
 		return true
@@ -492,7 +493,8 @@ local ok, err = xpcall(function()
 		self.timer_fill:SetMultColor(color)
 		self.timer_fill:SetSize(w, CONFIG.TIMER_H)
 		self.timer_fill:SetPosition(-total / 2 + w / 2, 0)
-		self.timer_root:SetPosition(0, y or CONFIG.TIMER_Y)
+		self.timer_y = y or CONFIG.TIMER_Y
+		self.timer_root:SetPosition(0, self.timer_y)
 		self.timer_root:Show()
 		self:Poke()
 	end
@@ -1466,7 +1468,16 @@ local ok, err = xpcall(function()
 				self.skill_text_root:ScaleTo(1.4, 1, 0.15, easing.outQuad)
 				self:Poke()
 			end
-			self.skill_text_root:SetPosition(0, y - CONFIG.SKILL_FONT_SIZE / 2)
+			-- The text goes above the meter (the row below it sits on your character's
+			-- head): on the first text line that is free.
+			local text_y = CONFIG.LEVEL_Y
+			if self.level_root:IsShown() then
+				text_y = CONFIG.FLASH_Y
+				if self.flash_root:IsShown() then
+					text_y = CONFIG.FLASH_Y + (CONFIG.FLASH_FONT_SIZE + CONFIG.SKILL_FONT_SIZE) / 2
+				end
+			end
+			self.skill_text_root:SetPosition(0, text_y + (self.top_shift or 0) - (self.skill_y or CONFIG.SKILL_Y))
 			self.skill_text_root:Show()
 		else
 			self.skill_text_root:Hide()
@@ -1601,6 +1612,36 @@ local ok, err = xpcall(function()
 
 	function WeaponOverhead:UpdateExtras(dt)
 		local owner = self.owner
+
+		-- Without pips (bow, most of the time) the bar below them is the top row.
+		-- The whole display then moves up by one row (UpdatePosition) and what sits
+		-- above the pips comes down by the same amount, so the bar takes the pips'
+		-- spot and does not hang on your character's head.
+		local shift = self.pip_total_w > 0 and 0 or CONFIG.TIMER_Y
+		if shift ~= self.top_shift then
+			self.top_shift = shift
+			self.level_root:SetPosition(0, CONFIG.LEVEL_Y + shift)
+			self.flash_root:SetPosition(0, CONFIG.FLASH_Y + shift)
+			self.dodge_root:SetPosition(0, CONFIG.DODGE_BAR_Y + shift)
+		end
+
+		-- The attack name and the skill row go below whichever bar is on screen,
+		-- so a timing bar never runs through the text.
+		local below = 0
+		if self.timing_root:IsShown() then
+			below = math.min(below, CONFIG.TIMER_Y - CONFIG.TIMING_H / 2 - 9)
+		end
+		if self.timer_root:IsShown() then
+			below = math.min(below, (self.timer_y or CONFIG.TIMER_Y) - CONFIG.TIMER_H / 2 - CONFIG.PIP_BORDER)
+		end
+		local move_y = math.min(CONFIG.MOVE_Y, below - CONFIG.MOVE_FONT_SIZE / 2)
+		if move_y ~= self.move_y then
+			self.move_y = move_y
+			self.skill_y = move_y + CONFIG.SKILL_Y - CONFIG.MOVE_Y
+			self.move_root:SetPosition(0, move_y)
+			self.skill_root:SetPosition(0, self.skill_y)
+		end
+
 		if not owner:IsLocal() then
 			self.dodge_root:Hide()
 			self.low_glow:Hide()
@@ -1753,7 +1794,8 @@ local ok, err = xpcall(function()
 			return -- not attached to the HUD yet (during the constructor)
 		end
 		local x, y = self:CalcLocalPositionFromEntity(self.owner)
-		self:SetPosition(x, y + CONFIG.Y_OFFSET)
+		-- Without pips the bars move up into the pips' spot (see UpdateExtras).
+		self:SetPosition(x, y + CONFIG.Y_OFFSET - (self.top_shift or 0))
 	end
 
 	-- Fade when nothing happens for a while.
@@ -2279,7 +2321,7 @@ local ok, err = xpcall(function()
 			end
 		end
 
-		dialog = ConfirmDialog(player, nil, true, MOD_NAME, "Changes apply immediately and are saved.")
+		dialog = ConfirmDialog(player, nil, true, MOD_NAME, "Changes are saved automatically.")
 		dialog:SetMinWidth(1100)
 		dialog:HideArrow()
 		dialog:HideNoButton()
@@ -2310,6 +2352,9 @@ local ok, err = xpcall(function()
 		columns[2]:LayoutBounds("after", "top", columns[1])
 		columns[2]:Offset(80, 0)
 		dialog.contents:Show()
+		-- Without an anchor widget the dialog does not lay itself out when it opens,
+		-- so do it here, now that the checkboxes are in.
+		dialog:_LayoutDialog()
 
 		TheFrontEnd:PushScreen(dialog)
 		-- So a gamepad comes back to our button when the dialog closes.
@@ -2348,6 +2393,33 @@ local ok, err = xpcall(function()
 			ok3, err3 = xpcall(function() AddOptionsButton(self, player) end, debug.traceback)
 			if not ok3 then
 				Log("OptionsButton error:", err3)
+			end
+		end
+
+		-- Let our button slide in together with the game's own buttons.
+		local old_animate_in = PauseScreen.AnimateIn
+		if old_animate_in then
+			PauseScreen.AnimateIn = function(self, ...)
+				old_animate_in(self, ...)
+				local button = self.weapon_overhead_options_button
+				if not button then
+					return
+				end
+				local ok5, err5 = xpcall(function()
+					local x, y = button:GetPosition()
+					button:SetMultColorAlpha(0)
+					self:RunUpdater(Updater.Series({
+						Updater.Wait(0.4),
+						Updater.Parallel({
+							Updater.Ease(function(v) button:SetMultColorAlpha(v) end, 0, 1, 0.1, easing.inOutQuad),
+							Updater.Ease(function(v) button:SetPosition(v, y) end, x - 40, x, 0.2, easing.inOutQuad),
+						}),
+					}))
+				end, debug.traceback)
+				if not ok5 then
+					button:SetMultColorAlpha(1)
+					Log("OptionsButton animation error:", err5)
+				end
 			end
 		end
 	else

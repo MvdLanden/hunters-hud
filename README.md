@@ -43,6 +43,7 @@ Delete `customcommands.lua`, or remove `-enable_customcommands` from the launch 
 ## Good to know
 
 - This is an unofficial mod. It uses the game's built-in custom commands file, which Klei mentions in `data/scripts_readme.txt`.
+- Rotwood has no official mod support. Klei only gives technical support for the unmodified game, so use this at your own risk and remove the mod before reporting a bug to Klei.
 - A game update can break it. If something looks wrong, remove the file and the game is back to normal.
 - Errors are written to `client_log.txt` in the same folder; search for `WeaponOverhead`.
 - A `customcommands.lua` file runs as part of the game, so only install one from a source you trust. The full source is in this repository.
