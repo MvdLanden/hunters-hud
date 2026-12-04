@@ -81,7 +81,7 @@ local CONFIG = {
 	SHOW_MOVE_NAMES = true,  -- show the attack name below the pips when you perform it (applies to all weapons)
 	MOVE_FONT_SIZE = 52,
 	MOVE_TIME = 0.9,         -- how long the name stays on screen
-	ONLY_LOCAL_PLAYERS = false, -- true = greatsword pips only on your own character
+	ONLY_LOCAL_PLAYERS = true, -- false = also show the greatsword pips of other players in co-op
 
 	-- Cannon
 	ENABLE_CANNON = true,
@@ -2306,6 +2306,7 @@ local ok, err = xpcall(function()
 		{ id = "striker", label = "Striker balls", keys = { "ENABLE_STRIKER" } },
 		{ id = "hammer", label = "Hammer charge", keys = { "ENABLE_HAMMER" } },
 		{ id = "town", label = "Show in town", keys = { "SHOW_IN_TOWN" } },
+		{ id = "ownonly", label = "Only on my character", keys = { "ONLY_LOCAL_PLAYERS" } },
 		{ id = "moves", label = "Attack names", keys = { "SHOW_MOVE_NAMES" } },
 		{ id = "skills", label = "Skill row", keys = { "SHOW_SKILL_STOCKS", "SHOW_SKILL_TIMERS", "SHOW_SKILL_READY",
 			"SHOW_SKILL_CHARGE", "SHOW_GREATSWORD_VARIANTS" } },
